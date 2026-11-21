@@ -1,0 +1,113 @@
+# pomo
+
+> 零依赖的番茄钟:终端倒计时 + 会话记录 + 标签统计。
+> Ctrl+C 中断也不会丢记录——按实际专注时长入账。
+
+![Python](https://img.shields.io/badge/python-3.9%2B-blue)
+![License](https://img.shields.io/badge/license-MIT-green)
+![Dependencies](https://img.shields.io/badge/dependencies-cjktable%20%28self--built%29-blue)
+![Tests](https://img.shields.io/badge/tests-17%20passing-success)
+
+## ✨ 特性
+
+- ⏱ **终端倒计时**:单行刷新的进度条,CJK 标签对齐(渲染来自 cjktable)
+- 🏷 **标签统计**:`--label 写作`,今日 / 累计的次数与分钟数一目了然
+- ☕ **休息模式**:`--break` 默认 5 分钟
+- 🛡 **中断友好**:Ctrl+C 按实际时长入账,急事离开不留空白
+- 📄 **本地存储**:一个 JSON 文件(临时文件 + 原子替换),`--store` 随意分库
+- 🔕 **零打扰**:无网络、无后台进程,跑完即止
+
+## 📦 安装
+
+```bash
+git clone https://github.com/JAKE1266/pomo.git
+cd pomo
+python -m pomo --help           # 克隆即用
+
+pip install .                   # 或安装为命令(获得 pomo 命令)
+```
+
+## 🚀 快速上手
+
+```bash
+pomo start 25 --label 写作       # 25 分钟专注,结束响铃
+pomo start 5 --break             # 5 分钟休息
+pomo stats                       # 今日 / 累计统计
+pomo start 30 --instant          # 忘了开番茄钟?补录一段
+```
+
+### 效果预览
+
+```
+写作      ██████████████░░░░░░░░░░░░░░ 14:02 / 25:00
+(倒计时结束)
+[专注结束] 写作 · 25.0 分钟(完成)
+
+$ pomo stats
+今日(2026-11-21):2 次 · 30.0 分钟
+累计:2 次 · 30.0 分钟
+
+按标签(累计):
+  写作  1 次 · 25.0 分钟
+  散步  1 次 · 5.0 分钟
+```
+
+## 🧰 用法一览
+
+```
+pomo start [分钟] [选项]
+  -l, --label 文本   标签(如 写作 / 复习)
+  -b, --break        休息模式(默认 5 分钟)
+  --instant          跳过倒计时直接记录(测试 / 补录)
+  --store 路径       会话文件路径(默认 ~/.pomo/sessions.json)
+
+pomo stats [--store 路径] [--json]
+```
+
+## ❓ 常见问题
+
+**Q: 数据存哪?**
+默认 `~/.pomo/sessions.json`,纯本地文件;`--store` 可按项目分库。
+
+**Q: 中途 Ctrl+C 会丢记录吗?**
+不会。已专注的时长按实际值入账(至少 0.1 分钟),急事走人也不留空白。
+
+**Q: 想发布到 PyPI?**
+`pomo` 是占位名,发布前请在 `pyproject.toml` 换一个未被占用的名字。
+
+## 📁 项目结构
+
+```
+pomo/
+├── .github/workflows/ci.yml   # CI:三系统 × Python 3.9-3.13
+├── src/pomo/
+│   ├── core/
+│   │   ├── timer.py           # 进度条渲染(排版来自 cjktable)
+│   │   └── sessions.py        # 会话存储与统计
+│   └── cli.py                 # 命令行入口
+├── tests/                     # 17 个单元测试
+└── pyproject.toml
+```
+
+## 🧪 开发与测试
+
+```bash
+PYTHONPATH="src;../cjktable/src" python -m unittest discover -s tests -v
+```
+
+> 测试依赖同系列微库 [cjktable](https://github.com/JAKE1266/cjktable);
+> 单独克隆本仓库时,请把它放到与 `pomo` 平级的目录,或 `pip install` 后运行。
+
+## 🗺 路线图
+
+- [ ] `pomo list` 会话明细
+- [ ] 连续专注天数(streak)
+- [ ] 结束时可选系统提示音之外的自定义命令钩子
+
+## 📄 许可证
+
+[MIT](LICENSE) —— 可自由使用、修改与分发。
+
+---
+
+*同系列项目:[PyToolBox](https://github.com/JAKE1266/py-toolbox) · [CashBook](https://github.com/JAKE1266/cashbook) · [gitdash](https://github.com/JAKE1266/gitdash) · [DevBox](https://github.com/JAKE1266/devbox) · [csvq](https://github.com/JAKE1266/csvq) · [cjktable](https://github.com/JAKE1266/cjktable) · [duviz](https://github.com/JAKE1266/duviz) · [httpoke](https://github.com/JAKE1266/httpoke) · [mdown](https://github.com/JAKE1266/mdown) · [msite](https://github.com/JAKE1266/msite) · [crony](https://github.com/JAKE1266/crony)*

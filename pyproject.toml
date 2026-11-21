@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pomo"
+version = "1.0.0"
+description = "pomo —— 零依赖的番茄钟命令行工具:终端倒计时、会话记录、标签统计"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    # 自研终端排版微库(CJK 对齐),与项目集共同维护
+    "cjktable @ git+https://github.com/JAKE1266/cjktable.git",
+]
+license = { text = "MIT" }
+authors = [{ name = "JAKE1266" }]
+keywords = ["pomodoro", "timer", "focus", "productivity", "cli"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Natural Language :: Chinese (Simplified)",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Utilities",
+]
+
+[project.urls]
+Homepage = "https://github.com/JAKE1266/pomo"
+Issues = "https://github.com/JAKE1266/pomo/issues"
+
+[project.scripts]
+pomo = "pomo.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
