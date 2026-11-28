@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from cjktable import pad, truncate
+from pomo._vendor.cjktable import pad, truncate
 
 _LABEL_WIDTH = 14
 

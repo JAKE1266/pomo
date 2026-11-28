@@ -1,11 +1,20 @@
-"""会话 JSON 记录与统计(临时文件 + 原子替换,与 CashBook 同款做法)。"""
+"""会话 JSON 记录与统计(跨进程锁 + 唯一临时文件 + 原子替换)。"""
 
 from __future__ import annotations
 
-import json
-import os
+from contextlib import contextmanager
 from datetime import date, datetime
+import json
+import math
+import os
 from pathlib import Path
+import tempfile
+import time
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 
 DEFAULT_PATH = Path.home() / ".pomo" / "sessions.json"
 
@@ -14,9 +23,28 @@ _KINDS = ("focus", "break")
 
 def _atomic_write(path: Path, payload: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, path)
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=path.parent,
+            prefix=f".{path.name}.", suffix=".json.tmp", delete=False,
+        ) as tmp_file:
+            tmp_path = Path(tmp_file.name)
+            json.dump(payload, tmp_file, ensure_ascii=False, indent=2)
+            tmp_file.write("\n")
+            tmp_file.flush()
+            os.fsync(tmp_file.fileno())
+        os.replace(tmp_path, path)
+        tmp_path = None
+        if os.name != "nt":
+            dir_fd = os.open(path.parent, os.O_RDONLY)
+            try:
+                os.fsync(dir_fd)
+            finally:
+                os.close(dir_fd)
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
 
 
 class SessionStore:
@@ -29,6 +57,7 @@ class SessionStore:
 
     def _load(self) -> None:
         if not self.path.exists():
+            self.data = {"sessions": []}
             return
         try:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
@@ -44,24 +73,60 @@ class SessionStore:
             })
         self.data = {"sessions": sessions}
 
-    def save(self) -> None:
+    @contextmanager
+    def _locked(self, *, reload: bool = False):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        lock_path = self.path.with_name(self.path.name + ".lock")
+        with lock_path.open("a+b") as lock_file:
+            lock_file.seek(0, os.SEEK_END)
+            if lock_file.tell() == 0:
+                lock_file.write(b"\0")
+                lock_file.flush()
+            lock_file.seek(0)
+            if os.name == "nt":
+                while True:
+                    try:
+                        msvcrt.locking(lock_file.fileno(), msvcrt.LK_NBLCK, 1)
+                        break
+                    except OSError:
+                        time.sleep(0.01)
+            else:
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+            try:
+                if reload:
+                    self._load()
+                yield
+            finally:
+                lock_file.seek(0)
+                if os.name == "nt":
+                    msvcrt.locking(lock_file.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+
+    def _write(self) -> None:
         _atomic_write(self.path, self.data)
+
+    def save(self) -> None:
+        with self._locked():
+            self._write()
 
     def add(self, start: datetime, minutes: float, kind: str = "focus",
             label: str = "") -> dict:
         """记录一次会话并落盘。``minutes`` 保留两位小数。"""
         if kind not in _KINDS:
             raise ValueError(f"会话类型只能是 focus/break:{kind!r}")
-        if not isinstance(minutes, (int, float)) or minutes <= 0:
+        if (not isinstance(minutes, (int, float)) or not math.isfinite(minutes)
+                or minutes <= 0):
             raise ValueError(f"分钟数必须为正数:{minutes!r}")
-        record = {
-            "start": start.replace(microsecond=0).isoformat(sep=" "),
-            "minutes": round(float(minutes), 2),
-            "kind": kind,
-            "label": label.strip(),
-        }
-        self.data["sessions"].append(record)
-        self.save()
+        with self._locked(reload=True):
+            record = {
+                "start": start.replace(microsecond=0).isoformat(sep=" "),
+                "minutes": round(float(minutes), 2),
+                "kind": kind,
+                "label": label.strip(),
+            }
+            self.data["sessions"].append(record)
+            self._write()
         return record
 
     def records(self, day: date | None = None, kind: str | None = None) -> list:

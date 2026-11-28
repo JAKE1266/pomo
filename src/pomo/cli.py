@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 import time
 from datetime import datetime
@@ -21,6 +22,13 @@ from .core.sessions import DEFAULT_PATH, SessionStore
 from .core.timer import format_mmss, progress_line
 
 _POLL_INTERVAL = 0.25
+
+
+def _configure_standard_streams() -> None:
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8", errors="replace")
 
 
 def _run_timer(minutes: float, label: str, kind: str, store: SessionStore) -> int:
@@ -113,6 +121,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None) -> int:
+    _configure_standard_streams()
     parser = build_parser()
     args = parser.parse_args(argv)
     if not getattr(args, "func", None):
@@ -126,7 +135,7 @@ def main(argv=None) -> int:
             return 1
         if getattr(args, "break_", False) and value == 25.0:
             value = 5.0  # 休息模式默认 5 分钟
-        if value <= 0 or value > 24 * 60:
+        if not math.isfinite(value) or value <= 0 or value > 24 * 60:
             print(f"错误:分钟数应在 (0, 1440] 内:{value}", file=sys.stderr)
             return 1
         args.minutes = value

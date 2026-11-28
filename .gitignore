@@ -28,3 +28,5 @@ Thumbs.db
 
 # 会话数据(含个人作息,绝不入库)
 sessions.json
+*.json.tmp
+*.json.lock

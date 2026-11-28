@@ -5,8 +5,8 @@
 
 ![Python](https://img.shields.io/badge/python-3.9%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Dependencies](https://img.shields.io/badge/dependencies-cjktable%20%28self--built%29-blue)
-![Tests](https://img.shields.io/badge/tests-17%20passing-success)
+![Dependencies](https://img.shields.io/badge/dependencies-0-blue)
+![Tests](https://img.shields.io/badge/tests-20%20passing-success)
 
 ## ✨ 特性
 
@@ -14,7 +14,7 @@
 - 🏷 **标签统计**:`--label 写作`,今日 / 累计的次数与分钟数一目了然
 - ☕ **休息模式**:`--break` 默认 5 分钟
 - 🛡 **中断友好**:Ctrl+C 按实际时长入账,急事离开不留空白
-- 📄 **本地存储**:一个 JSON 文件(临时文件 + 原子替换),`--store` 随意分库
+- 📄 **本地存储**:一个 JSON 文件(跨进程锁 + fsync + 原子替换),`--store` 随意分库
 - 🔕 **零打扰**:无网络、无后台进程,跑完即止
 
 ## 📦 安装
@@ -22,9 +22,9 @@
 ```bash
 git clone https://github.com/JAKE1266/pomo.git
 cd pomo
-python -m pomo --help           # 克隆即用
+PYTHONPATH=src python -m pomo --help  # 克隆即用,无需安装 cjktable
 
-pip install .                   # 或安装为命令(获得 pomo 命令)
+python -m pip install .              # 或安装为命令(获得 pomo 命令)
 ```
 
 ## 🚀 快速上手
@@ -81,22 +81,24 @@ pomo stats [--store 路径] [--json]
 pomo/
 ├── .github/workflows/ci.yml   # CI:三系统 × Python 3.9-3.13
 ├── src/pomo/
+│   ├── _vendor/cjktable/         # 私有 cjktable 0.2.0(含许可证)
 │   ├── core/
-│   │   ├── timer.py           # 进度条渲染(排版来自 cjktable)
-│   │   └── sessions.py        # 会话存储与统计
-│   └── cli.py                 # 命令行入口
-├── tests/                     # 17 个单元测试
+│   │   ├── timer.py              # 进度条渲染
+│   │   └── sessions.py           # 并发安全会话存储与统计
+│   └── cli.py                    # 命令行入口
+├── tests/                        # 20 个单元测试 + 已安装冒烟
 └── pyproject.toml
 ```
 
 ## 🧪 开发与测试
 
 ```bash
-PYTHONPATH="src;../cjktable/src" python -m unittest discover -s tests -v
+PYTHONPATH=src python -m unittest discover -s tests -v
 ```
 
-> 测试依赖同系列微库 [cjktable](https://github.com/JAKE1266/cjktable);
-> 单独克隆本仓库时,请把它放到与 `pomo` 平级的目录,或 `pip install` 后运行。
+> cjktable 0.2.0 已私有 vendor 到 `pomo._vendor.cjktable`,运行时零依赖;
+> CI 会构建 wheel/sdist,在三系统 × Python 3.9/3.11/3.13 下离线安装真实 wheel,
+> 在仓库外运行已安装冒烟与全部单元测试。
 
 ## 🗺 路线图
 

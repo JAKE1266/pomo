@@ -3,6 +3,9 @@
 import contextlib
 import io
 import json
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from datetime import datetime
@@ -11,6 +14,7 @@ from pathlib import Path
 from pomo.cli import main
 from pomo.core.timer import format_mmss, progress_line
 from pomo.core.sessions import SessionStore
+from pomo._vendor.cjktable import width
 
 
 class FormatTest(unittest.TestCase):
@@ -38,7 +42,6 @@ class ProgressLineTest(unittest.TestCase):
         self.assertIn("25:00 / 25:00", progress_line(9999, 1500, "x", width=10))
 
     def test_cjk_label_aligned_and_truncated(self):
-        from cjktable import width
         # 不变式:无论标签多长,进度条都从同一显示列开始(标签列宽 14 + 1 个分隔空格)
         long_line = progress_line(10, 100, "一个特别特别长的标签", width=10)
         self.assertIn("…", long_line)                              # 超宽截断
@@ -69,6 +72,47 @@ class SessionStoreTest(unittest.TestCase):
         self.assertEqual(record["start"], "2026-11-21 09:00:00")
         self.assertEqual(record["minutes"], 25.0)
 
+    def test_add_reloads_stale_snapshot(self):
+        self.store.add(self.morning, 25, label="first")
+        stale = SessionStore(self.path)
+        self.store.add(self.evening, 5, "break", "second")
+        stale.add(self.yesterday, 30, label="third")
+        self.assertEqual(len(SessionStore(self.path).records()), 3)
+
+    def test_concurrent_adds_preserve_all_records(self):
+        gate = self.path.parent / "gate"
+        child = """
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+from pomo.core.sessions import SessionStore
+
+store = SessionStore(Path(sys.argv[1]))
+print("ready", flush=True)
+while not Path(sys.argv[2]).exists():
+    time.sleep(0.005)
+store.add(datetime(2026, 11, 28, 9, 0), 25, label=sys.argv[3])
+"""
+        procs = [subprocess.Popen(
+            [sys.executable, "-c", child, str(self.path), str(gate), str(i)],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        ) for i in range(8)]
+        try:
+            for proc in procs:
+                self.assertEqual(proc.stdout.readline().strip(), "ready")
+        finally:
+            gate.touch()
+        for proc in procs:
+            _, err = proc.communicate(timeout=30)
+            self.assertEqual(proc.returncode, 0, err)
+        records = SessionStore(self.path).records()
+        self.assertEqual(len(records), 8)
+        self.assertEqual(sorted(r["label"] for r in records),
+                         sorted(str(i) for i in range(8)))
+        self.assertFalse(any(p.name.endswith(".tmp")
+                             for p in self.path.parent.iterdir()))
+
     def test_filters(self):
         self.store.add(self.morning, 25, "focus", "写作")
         self.store.add(self.evening, 5, "break", "散步")
@@ -95,6 +139,9 @@ class SessionStoreTest(unittest.TestCase):
             self.store.add(self.morning, -1)
         with self.assertRaises(ValueError):
             self.store.add(self.morning, 0)
+        for bad in (float("nan"), float("inf")):
+            with self.assertRaises(ValueError):
+                self.store.add(self.morning, bad)
 
     def test_corrupt_file(self):
         self.path.write_text("{broken", encoding="utf-8")
@@ -142,7 +189,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(data["total"]["minutes"], 5.0)
 
     def test_invalid_minutes(self):
-        for bad in ("abc", "0", "-5", "2000"):
+        for bad in ("abc", "0", "-5", "2000", "nan", "inf"):
             code, _, err = self.run_cli("start", bad, "--instant",
                                         "--store", self.store_path)
             self.assertEqual(code, 1, bad)
@@ -157,6 +204,15 @@ class CliTest(unittest.TestCase):
         code, out, _ = self.run_cli()
         self.assertEqual(code, 0)
         self.assertIn("usage", out.lower())
+
+    def test_help_under_cp1252_uses_utf8(self):
+        env = {**os.environ, "PYTHONIOENCODING": "cp1252:strict",
+               "PYTHONUTF8": "0"}
+        result = subprocess.run([sys.executable, "-m", "pomo", "--help"],
+                                capture_output=True, env=env)
+        self.assertEqual(result.returncode, 0,
+                         result.stderr.decode("utf-8"))
+        self.assertIn("番茄钟", result.stdout.decode("utf-8"))
 
 
 if __name__ == "__main__":

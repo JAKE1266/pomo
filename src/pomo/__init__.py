@@ -10,6 +10,6 @@
 from pomo.core.sessions import SessionStore
 from pomo.core.timer import progress_line
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 
 __all__ = ["SessionStore", "progress_line", "__version__"]
